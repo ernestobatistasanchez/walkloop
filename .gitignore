@@ -1,0 +1,7 @@
+*.keystore
+keystore-credentials.txt
+*.apk
+*.idsig
+out/
+tests/classes/
+toolchain/
