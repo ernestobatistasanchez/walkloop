@@ -49,7 +49,11 @@ allow WalkLoop to install apps; allow it once and future updates are one tap.
 
 ## Build from source
 
-No Gradle: `./build.sh [versionCode] [versionName]` uses `aapt2`, `javac`,
+No Gradle: `bash build.sh [versionCode] [versionName]` uses `aapt2`, `javac`,
 `d8`, `zipalign` and `apksigner` from Android SDK build-tools 34. Set
 `ANDROID_HOME`, plus `KEYSTORE`, `KEY_ALIAS` and `KEYSTORE_PASSWORD` for
-signing. The signing keystore is never part of this repository.
+signing. The signing keystore is never part of this repository. A release must use the same signing key as the previous version to install as an update.
+
+## Privacy
+
+Route and weather requests send location coordinates to the relevant external services. Map tiles and the Leaflet library are loaded from their public providers. Walk history and monthly goals are stored locally; Android backup settings may apply.

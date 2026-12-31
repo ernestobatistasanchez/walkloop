@@ -7,14 +7,9 @@
 # The keystore itself is never part of this repository.
 set -euo pipefail
 BASE="$(cd "$(dirname "$0")" && pwd)"
-# Local toolchain fallback (used by the maintainer's build machine).
-LOCAL_TOOL="$HOME/workspace/goals/finanzas-personales-2027-primer-encargo/hidden_files/android-build/toolchain"
-if [ -d "$LOCAL_TOOL/jdk" ]; then
-  export JAVA_HOME="$LOCAL_TOOL/jdk"; export PATH="$JAVA_HOME/bin:$PATH"
-  SDK="$LOCAL_TOOL/sdk"
-else
-  SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$BASE/toolchain/sdk}}"
-fi
+# Use only the local SDK and JDK specified by the builder.
+SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$BASE/toolchain/sdk}}"
+JAVAC="${JAVA_HOME:+$JAVA_HOME/bin/}javac"
 BT="$SDK/build-tools/34.0.0"
 AJAR="$SDK/platforms/android-34/android.jar"
 APP="$BASE/app"; OUT="$BASE/out"
@@ -24,21 +19,19 @@ rm -rf "$OUT"; mkdir -p "$OUT/compiled" "$OUT/classes" "$OUT/dex"
 "$BT/aapt2" link -o "$OUT/unsigned.apk" -I "$AJAR" --manifest "$APP/AndroidManifest.xml" \
   --min-sdk-version 26 --target-sdk-version 34 --version-code "$VCODE" --version-name "$VNAME" \
   "$OUT/compiled/res.zip"
-"$JAVA_HOME/bin/javac" -encoding UTF-8 -source 8 -target 8 -classpath "$AJAR" -d "$OUT/classes" \
+"$JAVAC" -encoding UTF-8 -source 8 -target 8 -classpath "$AJAR" -d "$OUT/classes" \
   "$APP"/src/com/ernesto/walkloop/*.java
 "$BT/d8" --lib "$AJAR" --min-api 26 --output "$OUT/dex" "$OUT"/classes/com/ernesto/walkloop/*.class
 (cd "$OUT/dex" && zip -q "$OUT/unsigned.apk" classes.dex)
 "$BT/zipalign" -f -p 4 "$OUT/unsigned.apk" "$OUT/aligned.apk"
-KS="${KEYSTORE:-$BASE/walkloop.keystore}"
-ALIAS="${KEY_ALIAS:-morningpodcasts}"
-PASS="${KEYSTORE_PASSWORD:-}"
-if [ -z "$PASS" ] && [ -f "$BASE/keystore-credentials.txt" ]; then
-  PASS="$(grep '^storepass=' "$BASE/keystore-credentials.txt" | cut -d= -f2)"
-fi
-if [ ! -f "$KS" ] || [ -z "$PASS" ]; then
-  echo "No signing keystore/password configured; unsigned APK left at $OUT/aligned.apk" >&2
+# Never commit credentials or signing keys. Use the same signing key as prior releases.
+KS="${KEYSTORE:-}"
+ALIAS="${KEY_ALIAS:-}"
+if [ -z "$KS" ] || [ ! -f "$KS" ] || [ -z "$ALIAS" ] || [ -z "${KEYSTORE_PASSWORD:-}" ]; then
+  echo "No signing keystore/alias/password configured; unsigned APK left at $OUT/aligned.apk" >&2
   exit 1
 fi
-"$BT/apksigner" sign --ks "$KS" --ks-key-alias "$ALIAS" --ks-pass "pass:$PASS" --key-pass "pass:$PASS" \
+export KEYSTORE_PASSWORD
+"$BT/apksigner" sign --ks "$KS" --ks-key-alias "$ALIAS" --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEYSTORE_PASSWORD \
   --out "$BASE/WalkLoop.apk" "$OUT/aligned.apk"
 echo BUILD_OK

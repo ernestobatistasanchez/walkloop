@@ -5,3 +5,15 @@ keystore-credentials.txt
 out/
 tests/classes/
 toolchain/
+# Local secrets and build outputs
+*.jks
+*.p12
+*.pfx
+.env
+.env.*
+local.properties
+key.properties
+*.aab
+*.class
+.gradle/
+.idea/
