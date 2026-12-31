@@ -14,7 +14,7 @@ import java.io.FileNotFoundException;
 
 /**
  * Minimal file provider so the Android installer can read a downloaded update
- * APK from the app cache. Only files inside cache/updates are served.
+ * APK or an explicitly shared story image from dedicated cache directories.
  */
 public class UpdateFileProvider extends ContentProvider {
     public static Uri uriFor(Context context, File file) {
@@ -25,12 +25,27 @@ public class UpdateFileProvider extends ContentProvider {
                 .build();
     }
 
+    public static Uri storyUriFor(Context context, File file) {
+        return new Uri.Builder().scheme("content")
+                .authority(context.getPackageName() + ".fileprovider")
+                .appendPath("stories").appendPath(file.getName()).build();
+    }
+
+    private boolean isStory(Uri uri) {
+        return uri.getPathSegments().size() == 2 &&
+                "stories".equals(uri.getPathSegments().get(0)) &&
+                uri.getLastPathSegment().matches("walk-[0-9a-f-]+[.]png");
+    }
+
     private File fileFor(Uri uri) throws FileNotFoundException {
         String name = uri.getLastPathSegment();
         if (name == null || name.contains("/") || name.contains("..")) {
             throw new FileNotFoundException("Bad name");
         }
-        File f = new File(new File(getContext().getCacheDir(), "updates"), name);
+        boolean story = isStory(uri);
+        if (!story && uri.getPathSegments().size() != 1)
+            throw new FileNotFoundException("Invalid path");
+        File f = new File(new File(getContext().getCacheDir(), story ? "stories" : "updates"), name);
         if (!f.isFile()) throw new FileNotFoundException(name);
         return f;
     }
@@ -39,6 +54,7 @@ public class UpdateFileProvider extends ContentProvider {
 
     @Override
     public ParcelFileDescriptor openFile(Uri uri, String mode) throws FileNotFoundException {
+        if (!"r".equals(mode)) throw new FileNotFoundException("Read only");
         return ParcelFileDescriptor.open(fileFor(uri), ParcelFileDescriptor.MODE_READ_ONLY);
     }
 
@@ -56,7 +72,7 @@ public class UpdateFileProvider extends ContentProvider {
     }
 
     @Override public String getType(Uri uri) {
-        return "application/vnd.android.package-archive";
+        return isStory(uri) ? "image/png" : "application/vnd.android.package-archive";
     }
 
     @Override public Uri insert(Uri uri, ContentValues values) { return null; }

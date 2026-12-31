@@ -5,10 +5,14 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.DatePickerDialog;
 import android.content.Intent;
+import android.content.ClipData;
+import android.content.ContentValues;
 import android.content.pm.PackageInfo;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.graphics.Canvas;
+import android.graphics.Bitmap;
+import android.graphics.RectF;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Typeface;
@@ -18,6 +22,8 @@ import android.location.LocationListener;
 import android.location.LocationManager;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Build;
+import android.provider.MediaStore;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.InputType;
@@ -67,6 +73,8 @@ import java.util.concurrent.Future;
 /** WalkLoop: varied circular walks from your current location, weather advice, monthly goals. */
 public class MainActivity extends Activity {
     private static final int REQ_LOCATION = 11;
+    private static final int REQ_SAVE_STORY = 14;
+    private String pendingStory;
     private static final int GREEN = Color.parseColor("#12443A");
     private static final int GREEN_LIGHT = Color.parseColor("#246F5B");
     private static final int BG = Color.parseColor("#F5F6F4");
@@ -136,6 +144,7 @@ public class MainActivity extends Activity {
         prefs = getSharedPreferences("walkloop", MODE_PRIVATE);
         walks = Logic.decodeWalks(prefs.getString("walks", ""));
         goalKm = prefs.getFloat("goalKm", 50f);
+        if (savedInstanceState != null) pendingStory = savedInstanceState.getString("pendingStory");
         buildUi();
         refreshGoalCard();
         refreshHistory();
@@ -425,6 +434,13 @@ public class MainActivity extends Activity {
         updateStatus.setPadding(0, dp(8), 0, 0);
         updateCard.addView(updateStatus);
         settings.addView(updateCard);
+        LinearLayout inviteCard = card();
+        inviteCard.addView(text("Walk together", 20, TEXT, true));
+        inviteCard.addView(text("Give a friend the latest version of WalkLoop.", 15, MUTED, false));
+        Button invite = bigButton("Invite friends", ACCENT, Color.WHITE);
+        invite.setOnClickListener(v -> inviteFriends());
+        inviteCard.addView(invite);
+        settings.addView(inviteCard);
         TextView foot = text("Routes use OpenStreetMap walking paths and need internet. Distances are approximate. Weather by Open-Meteo / MET Norway. Your walks and goal stay on this phone.",
                 14, MUTED, false);
         foot.setPadding(0, dp(20), 0, 0);
@@ -748,6 +764,15 @@ public class MainActivity extends Activity {
                         fmt.format(new Date(w.timeMillis)), w.km, w.minutes), 15, TEXT, false);
                 row.addView(label, new LinearLayout.LayoutParams(0,
                         ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+                Button shareWalk = new Button(this);
+                shareWalk.setText("Share");
+                shareWalk.setAllCaps(false);
+                shareWalk.setTextColor(GREEN);
+                shareWalk.setBackground(rounded(Color.parseColor("#E7F1EB"), 8));
+                shareWalk.setLayoutParams(new LinearLayout.LayoutParams(dp(72), dp(44)));
+                shareWalk.setContentDescription("Share walk on " + fmt.format(new Date(w.timeMillis)));
+                shareWalk.setOnClickListener(v -> showStory(w));
+                row.addView(shareWalk);
                 Button del = new Button(this);
                 del.setText("✕");
                 del.setTextColor(MUTED);
@@ -793,25 +818,133 @@ public class MainActivity extends Activity {
         cal.setTimeInMillis(whenMillis);
         Logic.MonthStats before = Logic.monthStats(walks,
                 cal.get(Calendar.YEAR), cal.get(Calendar.MONTH) + 1, tz());
-        walks.add(new Logic.Walk(whenMillis, km, minutes));
+        Logic.Walk saved = new Logic.Walk(whenMillis, km, minutes);
+        walks.add(saved);
         saveWalks();
         refreshGoalCard();
         refreshHistory();
         Logic.MonthStats after = Logic.monthStats(walks,
                 cal.get(Calendar.YEAR), cal.get(Calendar.MONTH) + 1, tz());
-        if (before.km < goalKm && after.km >= goalKm) {
-            celebrate();
-            new AlertDialog.Builder(this)
-                    .setTitle("🎉 Monthly goal reached!")
-                    .setMessage(String.format(Locale.US,
-                            "That walk took you to %.1f km this month — goal complete. Amazing work!",
-                            after.km))
-                    .setPositiveButton("Great!", null)
-                    .show();
-        } else {
-            toast(String.format(Locale.US, "Walk saved: %.1f km. This month: %.1f / %s km.",
-                    km, after.km, trimKm(goalKm)));
+        boolean goalReached = before.km < goalKm && after.km >= goalKm;
+        if (goalReached) celebrate();
+        new AlertDialog.Builder(this)
+                .setTitle(goalReached ? "Monthly goal reached!" : "Walk saved!")
+                .setMessage(String.format(Locale.US, "%.1f km · %d min logged\nThis month: %.1f / %s km.\nShare your achievement?",
+                        km, minutes, after.km, trimKm(goalKm)))
+                .setPositiveButton("Share results", (d, which) -> showStory(saved))
+                .setNegativeButton("Done", null)
+                .show();
+    }
+
+    private void inviteFriends() {
+        Intent send = new Intent(Intent.ACTION_SEND).setType("text/plain");
+        send.putExtra(Intent.EXTRA_SUBJECT, "Walk with me on WalkLoop");
+        send.putExtra(Intent.EXTRA_TEXT, Logic.inviteText());
+        try { startActivity(Intent.createChooser(send, "Invite friends")); }
+        catch (Exception e) { toast("No sharing app is available."); }
+    }
+
+    /** Preview a privacy-friendly, vertical story. No coordinates or raw route are exported. */
+    private void showStory(Logic.Walk walk) {
+        try {
+            Bitmap image = StoryCard.render(walk);
+            File dir = new File(getCacheDir(), "stories");
+            if (!dir.exists() && !dir.mkdirs()) throw new java.io.IOException("Cannot create story folder");
+            // Retain recent unique images so another app can finish reading its granted URI.
+            File[] old = dir.listFiles();
+            if (old != null) for (File f : old) {
+                if (f.getName().matches("walk-[0-9a-f-]+[.]png")
+                        && System.currentTimeMillis() - f.lastModified() > 7L * 24 * 60 * 60 * 1000)
+                    f.delete();
+            }
+            File file = new File(dir, "walk-" + java.util.UUID.randomUUID() + ".png");
+            try (FileOutputStream stream = new FileOutputStream(file)) {
+                if (!image.compress(Bitmap.CompressFormat.PNG, 100, stream))
+                    throw new java.io.IOException("Cannot encode story");
+            }
+            LinearLayout content = new LinearLayout(this);
+            content.setOrientation(LinearLayout.VERTICAL);
+            content.setPadding(dp(18), dp(6), dp(18), dp(12));
+            ImageView preview = new ImageView(this);
+            preview.setImageBitmap(image);
+            preview.setContentDescription("WalkLoop story with logged distance, duration and date");
+            preview.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            content.addView(preview, new LinearLayout.LayoutParams(-1, dp(290)));
+            content.addView(text("Share to Instagram or Facebook if the app offers Stories in your share menu. Or save the image and add it to your story manually. No location is included.", 14, MUTED, false));
+            new AlertDialog.Builder(this).setTitle("Your walk story").setView(content)
+                    .setPositiveButton("Share image", (d, which) -> shareStory(file))
+                    .setNeutralButton("Save image", (d, which) -> saveStoryImage(file))
+                    .setNegativeButton("Close", null).show();
+        } catch (Exception e) { toast("Could not create the walk story."); }
+    }
+
+    private void shareStory(File file) {
+        Uri uri = UpdateFileProvider.storyUriFor(this, file);
+        Intent send = new Intent(Intent.ACTION_SEND).setType("image/png");
+        send.putExtra(Intent.EXTRA_STREAM, uri);
+        send.setClipData(ClipData.newRawUri("WalkLoop story", uri));
+        send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        try { startActivity(Intent.createChooser(send, "Share walk story")); }
+        catch (Exception e) { toast("No sharing app is available. You can save the image instead."); }
+    }
+
+    private void saveStoryImage(File file) {
+        if (Build.VERSION.SDK_INT >= 29) {
+            Uri output = null;
+            try {
+                ContentValues values = new ContentValues();
+                values.put(MediaStore.Images.Media.DISPLAY_NAME, "WalkLoop-" + System.currentTimeMillis() + ".png");
+                values.put(MediaStore.Images.Media.MIME_TYPE, "image/png");
+                values.put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/WalkLoop");
+                values.put(MediaStore.Images.Media.IS_PENDING, 1);
+                output = getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values);
+                if (output == null) throw new java.io.IOException("Cannot save image");
+                copyStory(file, output);
+                ContentValues complete = new ContentValues();
+                complete.put(MediaStore.Images.Media.IS_PENDING, 0);
+                if (getContentResolver().update(output, complete, null, null) != 1)
+                    throw new java.io.IOException("Could not finalize image");
+                toast("Saved to Pictures/WalkLoop. Open Instagram or Facebook Stories and choose the image.");
+                return;
+            } catch (Exception e) {
+                if (output != null) try { getContentResolver().delete(output, null, null); } catch (Exception ignored) {}
+            }
         }
+        // Older Android: use the system file picker without broad storage permission.
+        pendingStory = file.getName();
+        Intent create = new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("image/png")
+                .addCategory(Intent.CATEGORY_OPENABLE);
+        create.putExtra(Intent.EXTRA_TITLE, "WalkLoop-" + System.currentTimeMillis() + ".png");
+        try { startActivityForResult(create, REQ_SAVE_STORY); }
+        catch (Exception e) { pendingStory = null; toast("Could not open the save image picker."); }
+    }
+
+    private void copyStory(File file, Uri output) throws java.io.IOException {
+        try (InputStream in = new java.io.FileInputStream(file);
+             OutputStream out = getContentResolver().openOutputStream(output)) {
+            if (out == null) throw new java.io.IOException("No output stream");
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = in.read(buf)) != -1) out.write(buf, 0, n);
+        }
+    }
+
+    @Override protected void onSaveInstanceState(Bundle state) {
+        state.putString("pendingStory", pendingStory);
+        super.onSaveInstanceState(state);
+    }
+
+    @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != REQ_SAVE_STORY) return;
+        String name = pendingStory;
+        pendingStory = null;
+        if (resultCode != RESULT_OK || data == null || data.getData() == null || name == null) return;
+        if (!name.matches("walk-[0-9a-f-]+[.]png")) return;
+        try {
+            copyStory(new File(new File(getCacheDir(), "stories"), name), data.getData());
+            toast("Image saved. Open Instagram or Facebook Stories to select it.");
+        } catch (Exception e) { toast("Could not save the image."); }
     }
 
     // ---------- Active walk timer ----------

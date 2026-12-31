@@ -483,9 +483,16 @@ public final class Logic {
 
     // ---------- Updates (GitHub Releases) ----------
 
-    public static final String CURRENT_VERSION = "1.2";
+    public static final String CURRENT_VERSION = "1.4";
     public static final String LATEST_RELEASE_URL =
             "https://api.github.com/repos/ernestobatistasanchez/walkloop/releases/latest";
+
+    public static final String DOWNLOAD_URL =
+            "https://github.com/ernestobatistasanchez/walkloop/releases/latest/download/WalkLoop.apk";
+
+    public static String inviteText() {
+        return "Come walking with me! WalkLoop suggests circular walking routes, checks the weather and tracks your monthly goal. Download WalkLoop for Android: " + DOWNLOAD_URL;
+    }
 
     /** "v1.2" / "1.2.0" -> numeric parts; non-numeric suffixes are ignored. */
     public static int[] versionParts(String version) {
