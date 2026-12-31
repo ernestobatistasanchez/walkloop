@@ -1,0 +1,55 @@
+# WalkLoop
+
+Circular walks from where you are: pick 2, 3 or 5 km (or another distance),
+and WalkLoop proposes several different loop routes that start and finish at
+your current location. It also checks the weather when you open it and tells
+you whether it is a good time to walk, lets you share a route with friends so
+they can join you, and tracks a monthly walking goal. Routes appear in a
+sideways carousel you can swipe through.
+
+## Install
+
+1. Open the [latest release](https://github.com/ernestobatistasanchez/walkloop/releases/latest)
+   and download `WalkLoop.apk`.
+2. On your Android phone, open the downloaded file and tap **Install**
+   (allow installs from your browser/files app if Android asks).
+3. Open WalkLoop and allow location access so it can build routes from
+   where you are and check the local weather.
+
+## Updates
+
+Tap **Check for updates** at the top of the app. WalkLoop asks GitHub for the
+latest release; if a newer version exists it shows the release notes and
+offers to download and install it. Android always asks you to confirm the
+install - nothing updates silently. The first time, Android may ask you to
+allow WalkLoop to install apps; allow it once and future updates are one tap.
+
+## How it works
+
+- Routes: circular walking loops generated with the open Valhalla routing
+  engine over OpenStreetMap paths, in different directions and shapes every
+  search, so you do not always get the same routes. Distances are
+  approximate (the app shows the real distance of each route).
+- Weather: Open-Meteo (with MET Norway as fallback) - temperature, wind and
+  rain probability for the next hours, with a simple green/amber/red
+  recommendation.
+- Sharing: each route can be shared (e.g. by WhatsApp) with a Google Maps
+  walking link, or opened directly in Google Maps.
+- Monthly goal: set a goal in km, record walks (from a route or by hand),
+  and see progress, active days and streak. Your walks and goal are stored
+  only on your phone.
+
+## Limits
+
+- Needs internet for weather, routes and maps.
+- Route distances are approximate; paths follow OpenStreetMap data, which
+  may not know private shortcuts.
+- The walk timer records the route distance, not step-by-step GPS.
+- Android only (minSdk 26).
+
+## Build from source
+
+No Gradle: `./build.sh [versionCode] [versionName]` uses `aapt2`, `javac`,
+`d8`, `zipalign` and `apksigner` from Android SDK build-tools 34. Set
+`ANDROID_HOME`, plus `KEYSTORE`, `KEY_ALIAS` and `KEYSTORE_PASSWORD` for
+signing. The signing keystore is never part of this repository.
