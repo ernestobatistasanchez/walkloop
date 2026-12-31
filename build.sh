@@ -13,7 +13,7 @@ JAVAC="${JAVA_HOME:+$JAVA_HOME/bin/}javac"
 BT="$SDK/build-tools/34.0.0"
 AJAR="$SDK/platforms/android-34/android.jar"
 APP="$BASE/app"; OUT="$BASE/out"
-VCODE="${1:-3}"; VNAME="${2:-1.2}"
+VCODE="${1:-4}"; VNAME="${2:-1.3}"
 rm -rf "$OUT"; mkdir -p "$OUT/compiled" "$OUT/classes" "$OUT/dex"
 "$BT/aapt2" compile --dir "$APP/res" -o "$OUT/compiled/res.zip"
 "$BT/aapt2" link -o "$OUT/unsigned.apk" -I "$AJAR" --manifest "$APP/AndroidManifest.xml" \

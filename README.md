@@ -5,7 +5,8 @@ and WalkLoop proposes several different loop routes that start and finish at
 your current location. It also checks the weather when you open it and tells
 you whether it is a good time to walk, lets you share a route with friends so
 they can join you, and tracks a monthly walking goal. Routes appear in a
-sideways carousel you can swipe through.
+sideways carousel you can swipe through. The main tabs separate route planning,
+activity history and app settings.
 
 ## Install
 
@@ -18,7 +19,7 @@ sideways carousel you can swipe through.
 
 ## Updates
 
-Tap **Check for updates** at the top of the app. WalkLoop asks GitHub for the
+Open **Settings** and tap **Check for updates**. WalkLoop asks GitHub for the
 latest release; if a newer version exists it shows the release notes and
 offers to download and install it. Android always asks you to confirm the
 install - nothing updates silently. The first time, Android may ask you to
