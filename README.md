@@ -1,5 +1,7 @@
 # WalkLoop
 
+Created by Ernesto Batista Sánchez.
+
 Circular walks from where you are: pick 2, 3 or 5 km (or another distance),
 and WalkLoop proposes several different loop routes that start and finish at
 your current location. It also checks the weather when you open it and tells
@@ -36,6 +38,7 @@ allow WalkLoop to install apps; allow it once and future updates are one tap.
 - Weather: Open-Meteo (with MET Norway as fallback) - temperature, wind and
   rain probability for the next hours, with a simple green/amber/red
   recommendation.
+- In-app walk map: Start walk opens the selected route inside WalkLoop with a live position marker when location is enabled, zoom and pan, elapsed time, and finish/cancel controls. The planned route is stored locally so an active walk can be resumed. The live position is not recorded, and updates stop when the map/app is closed or backgrounded. The route line remains available without street tiles.
 - Sharing: each route can be shared (e.g. by WhatsApp) with a Google Maps
   walking link, or opened directly in Google Maps.
 - Walk stories: after saving a walk or from Recent walks, preview a 1080 × 1920 PNG, share it via the Android system menu or save it and upload it in Instagram/Facebook Stories. The image contains only the date, logged distance and logged duration, not location or a GPS track. Sharing targets vary by device; nothing is posted automatically.
@@ -61,4 +64,4 @@ signing. The signing keystore is never part of this repository. A release must u
 
 ## Privacy
 
-Route and weather requests send location coordinates to the relevant external services. Map tiles and the Leaflet library are loaded from their public providers. Walk history and monthly goals are stored locally; Android backup settings may apply.
+Route and weather requests send location coordinates to the relevant external services. Map tiles are loaded from OpenStreetMap. The active walk map bundles Leaflet locally (BSD license); current position is drawn on the device, with no background tracking. The existing route preview maps use the public Leaflet CDN. Walk history and monthly goals are stored locally; Android backup settings may apply.
