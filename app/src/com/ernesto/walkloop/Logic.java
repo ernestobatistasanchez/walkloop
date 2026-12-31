@@ -181,6 +181,39 @@ public final class Logic {
         return String.format(Locale.US, "%.6f", v);
     }
 
+    /** Persist the chosen route locally until the walk ends; never store the live GPS breadcrumb. */
+    public static String encodeActiveRoute(List<Pt> points) {
+        if (points == null || points.size() < 2 || points.size() > 100000) return "";
+        StringBuilder out = new StringBuilder();
+        for (Pt p : points) {
+            if (p == null || !Double.isFinite(p.lat) || !Double.isFinite(p.lon)
+                    || Math.abs(p.lat) > 85.05112878 || Math.abs(p.lon) > 180) return "";
+            if (out.length() > 0) out.append(';');
+            out.append(fmtCoord(p.lat)).append(',').append(fmtCoord(p.lon));
+        }
+        return out.toString();
+    }
+
+    /** Reject invalid saved geometry rather than creating a misleading or malformed map. */
+    public static List<Pt> decodeActiveRoute(String encoded) {
+        List<Pt> points = new ArrayList<>();
+        if (encoded == null || encoded.isEmpty() || encoded.length() > 3000000) return points;
+        String[] parts = encoded.split(";", -1);
+        if (parts.length < 2 || parts.length > 100000) return points;
+        try {
+            for (String part : parts) {
+                String[] xy = part.split(",", -1);
+                if (xy.length != 2) throw new IllegalArgumentException();
+                double lat = Double.parseDouble(xy[0]), lon = Double.parseDouble(xy[1]);
+                if (!Double.isFinite(lat) || !Double.isFinite(lon)
+                        || Math.abs(lat) > 85.05112878 || Math.abs(lon) > 180)
+                    throw new IllegalArgumentException();
+                points.add(new Pt(lat, lon));
+            }
+        } catch (IllegalArgumentException ex) { points.clear(); }
+        return points;
+    }
+
     /** Google Maps walking directions link that returns to the start, via the waypoints. */
     public static String googleMapsLink(Pt start, List<Pt> waypoints) {
         StringBuilder sb = new StringBuilder("https://www.google.com/maps/dir/?api=1");
@@ -483,7 +516,7 @@ public final class Logic {
 
     // ---------- Updates (GitHub Releases) ----------
 
-    public static final String CURRENT_VERSION = "1.4";
+    public static final String CURRENT_VERSION = "1.51";
     public static final String LATEST_RELEASE_URL =
             "https://api.github.com/repos/ernestobatistasanchez/walkloop/releases/latest";
 

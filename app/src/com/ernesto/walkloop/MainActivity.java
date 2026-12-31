@@ -74,6 +74,8 @@ import java.util.concurrent.Future;
 public class MainActivity extends Activity {
     private static final int REQ_LOCATION = 11;
     private static final int REQ_SAVE_STORY = 14;
+    private static final int REQ_WALK_LOCATION = 15;
+    private ActiveWalkMap activeMap;
     private String pendingStory;
     private static final int GREEN = Color.parseColor("#12443A");
     private static final int GREEN_LIGHT = Color.parseColor("#246F5B");
@@ -125,6 +127,7 @@ public class MainActivity extends Activity {
     private final Runnable tickRunnable = new Runnable() {
         @Override public void run() {
             refreshActiveCard();
+            if (activeMap != null) activeMap.refreshTime();
             if (activeWalkStart() > 0) ticker.postDelayed(this, 30000);
         }
     };
@@ -149,7 +152,12 @@ public class MainActivity extends Activity {
         refreshGoalCard();
         refreshHistory();
         refreshActiveCard();
-        if (activeWalkStart() > 0) ticker.postDelayed(tickRunnable, 30000);
+        if (activeWalkStart() > 0) {
+            ticker.postDelayed(tickRunnable, 30000);
+            // A saved route can be reopened after the app is restarted.
+            if (savedInstanceState != null && savedInstanceState.getBoolean("activeMapOpen"))
+                frameRoot.post(this::showActiveMap);
+        }
         // On open: if permission already granted, locate + weather right away.
         if (hasLocationPermission()) {
             locate();
@@ -166,6 +174,19 @@ public class MainActivity extends Activity {
             refreshGoalCard();
             refreshActiveCard();
         }
+        if (activeMap != null) activeMap.resumeTracking();
+    }
+
+    @Override protected void onPause() {
+        if (activeMap != null) activeMap.pauseTracking();
+        super.onPause();
+    }
+
+    @Override protected void onDestroy() {
+        closeActiveMap();
+        stopListening();
+        ticker.removeCallbacks(tickRunnable);
+        super.onDestroy();
     }
 
     // ---------- UI helpers ----------
@@ -262,6 +283,7 @@ public class MainActivity extends Activity {
     }
 
     @Override public void onBackPressed() {
+        if (activeMap != null) { closeActiveMap(); return; }
         if (currentPage != 0) showPage(0);
         else super.onBackPressed();
     }
@@ -441,6 +463,11 @@ public class MainActivity extends Activity {
         invite.setOnClickListener(v -> inviteFriends());
         inviteCard.addView(invite);
         settings.addView(inviteCard);
+        LinearLayout about = card();
+        about.addView(text("About WalkLoop", 20, TEXT, true));
+        about.addView(text("Created by Ernesto Batista Sánchez", 17, GREEN, true));
+        about.addView(text("Version " + installedVersion(), 14, MUTED, false));
+        settings.addView(about);
         TextView foot = text("Routes use OpenStreetMap walking paths and need internet. Distances are approximate. Weather by Open-Meteo / MET Norway. Your walks and goal stay on this phone.",
                 14, MUTED, false);
         foot.setPadding(0, dp(20), 0, 0);
@@ -931,6 +958,7 @@ public class MainActivity extends Activity {
 
     @Override protected void onSaveInstanceState(Bundle state) {
         state.putString("pendingStory", pendingStory);
+        state.putBoolean("activeMapOpen", activeMap != null);
         super.onSaveInstanceState(state);
     }
 
@@ -968,42 +996,95 @@ public class MainActivity extends Activity {
                 15, TEXT, false);
         info.setPadding(0, dp(6), 0, 0);
         activeCard.addView(info);
+        if (!prefs.getString("activeRoute", "").isEmpty()) {
+            Button openMap = bigButton("Open walk map", ACCENT, Color.WHITE);
+            openMap.setOnClickListener(v -> showActiveMap());
+            activeCard.addView(openMap);
+        }
         Button finish = bigButton("✅ Finish walk — save it", GREEN, Color.WHITE);
-        finish.setOnClickListener(v -> {
-            long startAt = activeWalkStart();
-            float routeKm = prefs.getFloat("activeKm", 0f);
-            prefs.edit().remove("activeStart").remove("activeKm").apply();
-            ticker.removeCallbacks(tickRunnable);
-            refreshActiveCard();
-            int minutes = (int) Math.max(1, (System.currentTimeMillis() - startAt) / 60000);
-            logWalk(routeKm, minutes, System.currentTimeMillis());
-        });
+        finish.setOnClickListener(v -> finishActiveWalk());
         activeCard.addView(finish);
         Button cancel = bigButton("Cancel this walk", Color.parseColor("#E7F1EB"), GREEN);
-        cancel.setOnClickListener(v -> {
-            prefs.edit().remove("activeStart").remove("activeKm").apply();
-            ticker.removeCallbacks(tickRunnable);
-            refreshActiveCard();
-            toast("Walk cancelled. Nothing was saved.");
-        });
+        cancel.setOnClickListener(v -> confirmCancelActiveWalk());
         activeCard.addView(cancel);
+    }
+
+    private void clearActiveWalk() {
+        prefs.edit().remove("activeStart").remove("activeKm").remove("activeRoute").apply();
+        ticker.removeCallbacks(tickRunnable);
+        closeActiveMap();
+        refreshActiveCard();
+    }
+
+    private void finishActiveWalk() {
+        long startAt = activeWalkStart();
+        if (startAt <= 0) return;
+        float routeKm = prefs.getFloat("activeKm", 0f);
+        clearActiveWalk();
+        int minutes = (int) Math.max(1, (System.currentTimeMillis() - startAt) / 60000);
+        logWalk(routeKm, minutes, System.currentTimeMillis());
+    }
+
+    private void confirmCancelActiveWalk() {
+        new AlertDialog.Builder(this).setTitle("Cancel this walk?")
+                .setMessage("Nothing will be added to your walking history.")
+                .setNegativeButton("Keep walking", null)
+                .setPositiveButton("Cancel walk", (d, w) -> {
+                    clearActiveWalk();
+                    toast("Walk cancelled. Nothing was saved.");
+                }).show();
     }
 
     private void startWalk(Route r) {
         if (activeWalkStart() > 0) {
-            toast("You already have a walk in progress. Finish or cancel it first.");
+            if (!prefs.getString("activeRoute", "").isEmpty()) showActiveMap();
+            else toast("You already have a walk in progress. Finish or cancel it first.");
             return;
         }
+        String geometry = Logic.encodeActiveRoute(r.shapePts);
+        if (geometry.isEmpty()) { toast("No usable path for this route. Choose another route."); return; }
         prefs.edit()
                 .putLong("activeStart", System.currentTimeMillis())
                 .putFloat("activeKm", (float) r.km)
+                .putString("activeRoute", geometry)
                 .apply();
         refreshActiveCard();
         ticker.removeCallbacks(tickRunnable);
         ticker.postDelayed(tickRunnable, 30000);
         showPage(0);
         pages[0].smoothScrollTo(0, 0);
-        toast("Walk started. Tap “Finish walk” when you are back.");
+        showActiveMap();
+    }
+
+    private void showActiveMap() {
+        if (activeMap != null || activeWalkStart() <= 0) return;
+        List<Logic.Pt> route = Logic.decodeActiveRoute(prefs.getString("activeRoute", ""));
+        if (route.size() < 2) {
+            toast("This older walk has no saved map. You can still finish it normally.");
+            return;
+        }
+        activeMap = new ActiveWalkMap(this, route, activeWalkStart(),
+                prefs.getFloat("activeKm", 0f),
+                this::closeActiveMap, this::finishActiveWalk, this::confirmCancelActiveWalk,
+                () -> {
+                    if (hasLocationPermission()) {
+                        if (activeMap != null) activeMap.resumeTracking();
+                    } else {
+                        requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION,
+                                Manifest.permission.ACCESS_COARSE_LOCATION}, REQ_WALK_LOCATION);
+                    }
+                });
+        frameRoot.addView(activeMap, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        activeMap.resumeTracking();
+    }
+
+    private void closeActiveMap() {
+        if (activeMap == null) return;
+        ActiveWalkMap map = activeMap;
+        activeMap = null;
+        map.dispose();
+        frameRoot.removeView(map);
     }
 
     // ---------- Confetti ----------
@@ -1079,6 +1160,10 @@ public class MainActivity extends Activity {
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQ_WALK_LOCATION) {
+            if (activeMap != null) activeMap.resumeTracking();
+            return;
+        }
         if (requestCode == REQ_LOCATION) {
             if (hasLocationPermission()) locate();
             else {
@@ -1629,7 +1714,8 @@ public class MainActivity extends Activity {
             if (coords.length() > 0) coords.append(",");
             coords.append("[").append(Logic.fmtCoord(p.lat)).append(",").append(Logic.fmtCoord(p.lon)).append("]");
         }
-        String startCoord = "[" + Logic.fmtCoord(start.lat) + "," + Logic.fmtCoord(start.lon) + "]";
+        Logic.Pt routeStart = r.shapePts.isEmpty() ? start : r.shapePts.get(0);
+        String startCoord = "[" + Logic.fmtCoord(routeStart.lat) + "," + Logic.fmtCoord(routeStart.lon) + "]";
         return "<!DOCTYPE html><html><head><meta name='viewport' content='width=device-width,initial-scale=1'>"
                 + "<link rel='stylesheet' href='https://unpkg.com/leaflet@1.9.4/dist/leaflet.css'>"
                 + "<script src='https://unpkg.com/leaflet@1.9.4/dist/leaflet.js'></script>"
