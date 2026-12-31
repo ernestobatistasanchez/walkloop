@@ -30,6 +30,7 @@ import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
@@ -66,17 +67,23 @@ import java.util.concurrent.Future;
 /** WalkLoop: varied circular walks from your current location, weather advice, monthly goals. */
 public class MainActivity extends Activity {
     private static final int REQ_LOCATION = 11;
-    private static final int GREEN = Color.parseColor("#1E5B3A");
-    private static final int GREEN_LIGHT = Color.parseColor("#2E7D4F");
-    private static final int BG = Color.parseColor("#F4F7F2");
+    private static final int GREEN = Color.parseColor("#12443A");
+    private static final int GREEN_LIGHT = Color.parseColor("#246F5B");
+    private static final int BG = Color.parseColor("#F5F6F4");
     private static final int CARD = Color.WHITE;
-    private static final int TEXT = Color.parseColor("#1B2A20");
-    private static final int MUTED = Color.parseColor("#5A6B5E");
+    private static final int ACCENT = Color.parseColor("#BF421D");
+    private static final int ACCENT_PALE = Color.parseColor("#FCECE5");
+    private static final int BORDER = Color.parseColor("#DFE5E0");
+    private static final int TEXT = Color.parseColor("#172722");
+    private static final int MUTED = Color.parseColor("#52645C");
     private static final int AMBER = Color.parseColor("#B26A00");
     private static final int RED = Color.parseColor("#B3261E");
     private static final int ROUTES_PER_BATCH = 6;
 
     private FrameLayout frameRoot;
+    private final ScrollView[] pages = new ScrollView[3];
+    private final Button[] navButtons = new Button[3];
+    private int currentPage = 0;
     private LinearLayout weatherCard;
     private LinearLayout goalCard;
     private LinearLayout activeCard;
@@ -168,20 +175,23 @@ public class MainActivity extends Activity {
         t.setText(s);
         t.setTextSize(sizeSp);
         t.setTextColor(color);
-        if (bold) t.setTypeface(Typeface.DEFAULT_BOLD);
+        if (bold) t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        t.setLineSpacing(dp(2), 1.0f);
         return t;
     }
 
     private Button bigButton(String label, int bg, int fg) {
         Button b = new Button(this);
         b.setText(label);
-        b.setTextSize(17);
+        b.setTextSize(16);
         b.setTextColor(fg);
         b.setTypeface(Typeface.DEFAULT_BOLD);
-        b.setBackground(rounded(bg, 14));
+        b.setBackground(rounded(bg, 12));
+        b.setMinHeight(dp(52));
+        b.setPadding(dp(12), dp(10), dp(12), dp(10));
         b.setAllCaps(false);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(56));
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.topMargin = dp(10);
         b.setLayoutParams(lp);
         return b;
@@ -190,8 +200,10 @@ public class MainActivity extends Activity {
     private LinearLayout card() {
         LinearLayout c = new LinearLayout(this);
         c.setOrientation(LinearLayout.VERTICAL);
-        c.setBackground(rounded(CARD, 16));
-        c.setPadding(dp(16), dp(14), dp(16), dp(14));
+        GradientDrawable surface = rounded(CARD, 18);
+        surface.setStroke(dp(1), BORDER);
+        c.setBackground(surface);
+        c.setPadding(dp(16), dp(16), dp(16), dp(16));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.topMargin = dp(14);
@@ -203,74 +215,133 @@ public class MainActivity extends Activity {
         EditText e = new EditText(this);
         e.setHint(hint);
         e.setTextSize(16);
+        e.setTextColor(TEXT);
+        e.setHintTextColor(MUTED);
         e.setInputType(inputType);
-        e.setBackground(rounded(Color.WHITE, 10));
+        GradientDrawable field = rounded(Color.parseColor("#F7F8F6"), 10);
+        field.setStroke(dp(1), BORDER);
+        e.setBackground(field);
         e.setPadding(dp(12), dp(10), dp(12), dp(10));
         return e;
     }
 
+    private LinearLayout screen(FrameLayout host, int index) {
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.setBackgroundColor(BG);
+        scroll.setClipToPadding(false);
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(18), dp(12), dp(18), dp(24));
+        scroll.addView(content, new ScrollView.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        pages[index] = scroll;
+        host.addView(scroll, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        return content;
+    }
+
+    private void showPage(int page) {
+        currentPage = page;
+        for (int i = 0; i < pages.length; i++) {
+            boolean selected = i == page;
+            pages[i].setVisibility(selected ? View.VISIBLE : View.GONE);
+            navButtons[i].setSelected(selected);
+            navButtons[i].setTextColor(selected ? ACCENT : MUTED);
+            navButtons[i].setBackground(rounded(selected ? ACCENT_PALE : Color.WHITE, 10));
+        }
+    }
+
+    @Override public void onBackPressed() {
+        if (currentPage != 0) showPage(0);
+        else super.onBackPressed();
+    }
+
     private void buildUi() {
         frameRoot = new FrameLayout(this);
-        ScrollView scroll = new ScrollView(this);
-        scroll.setBackgroundColor(BG);
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(18), dp(20), dp(18), dp(28));
-        scroll.addView(root);
-        frameRoot.addView(scroll);
+        LinearLayout shell = new LinearLayout(this);
+        shell.setOrientation(LinearLayout.VERTICAL);
+        shell.setBackgroundColor(BG);
+        frameRoot.addView(shell, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
-        root.addView(text("🚶 WalkLoop", 30, GREEN, true));
-        TextView sub = text("Circular walks from where you are — finish where you start. New routes every search.",
-                16, MUTED, false);
-        sub.setPadding(0, dp(4), 0, dp(14));
-        root.addView(sub);
+        LinearLayout header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setBackgroundColor(Color.WHITE);
+        header.setPadding(dp(18), dp(12), dp(18), dp(12));
+        ImageView mark = new ImageView(this);
+        mark.setImageResource(getApplicationInfo().icon);
+        mark.setContentDescription("WalkLoop");
+        header.addView(mark, new LinearLayout.LayoutParams(dp(42), dp(42)));
+        LinearLayout brand = new LinearLayout(this);
+        brand.setOrientation(LinearLayout.VERTICAL);
+        brand.setPadding(dp(12), 0, 0, 0);
+        brand.addView(text("WalkLoop", 24, TEXT, true));
+        brand.addView(text("Walk. Explore. Repeat.", 13, MUTED, false));
+        header.addView(brand, new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        shell.addView(header);
+        View divider = new View(this);
+        divider.setBackgroundColor(BORDER);
+        shell.addView(divider, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(1)));
 
-        updateBtn = bigButton("⬆ Check for updates  (v" + installedVersion() + ")", GREEN_LIGHT, Color.WHITE);
-        updateBtn.setOnClickListener(v -> checkForUpdates());
-        root.addView(updateBtn);
-        updateStatus = text("", 14, MUTED, false);
-        updateStatus.setPadding(0, dp(6), 0, dp(10));
-        root.addView(updateStatus);
+        FrameLayout host = new FrameLayout(this);
+        shell.addView(host, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        LinearLayout explore = screen(host, 0);
+        LinearLayout activity = screen(host, 1);
+        LinearLayout settings = screen(host, 2);
 
-        weatherCard = card();
-        weatherCard.setLayoutParams(new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        root.addView(weatherCard);
-
-        goalCard = card();
-        root.addView(goalCard);
+        explore.addView(text("Explore", 32, TEXT, true));
+        explore.addView(text("Find a circular walk near you.", 16, MUTED, false));
 
         activeCard = card();
         activeCard.setVisibility(View.GONE);
-        root.addView(activeCard);
+        explore.addView(activeCard);
 
+        LinearLayout locationCard = card();
+        locationCard.addView(text("START POINT", 12, MUTED, true));
+        explore.addView(locationCard);
         locationStatus = text("", 15, MUTED, false);
-        locationStatus.setPadding(0, dp(14), 0, 0);
-        root.addView(locationStatus);
+        locationStatus.setPadding(0, dp(6), 0, 0);
+        locationCard.addView(locationStatus);
 
-        Button locateBtn = bigButton("📍 Use my location", GREEN, Color.WHITE);
+        Button locateBtn = bigButton("Use my location", GREEN, Color.WHITE);
         locateBtn.setOnClickListener(v -> {
             if (hasLocationPermission()) locate();
             else requestPermissions(new String[]{
                     Manifest.permission.ACCESS_FINE_LOCATION,
                     Manifest.permission.ACCESS_COARSE_LOCATION}, REQ_LOCATION);
         });
-        root.addView(locateBtn);
+        locationCard.addView(locateBtn);
 
-        TextView manualLabel = text("No location permission? Type a start point (latitude, longitude):", 14, MUTED, false);
+        LinearLayout manualArea = new LinearLayout(this);
+        manualArea.setOrientation(LinearLayout.VERTICAL);
+        manualArea.setVisibility(View.GONE);
+        Button manualToggle = bigButton("Enter coordinates instead", Color.parseColor("#E7F1EB"), GREEN);
+        manualToggle.setOnClickListener(v -> {
+            boolean open = manualArea.getVisibility() == View.VISIBLE;
+            manualArea.setVisibility(open ? View.GONE : View.VISIBLE);
+            manualToggle.setText(open ? "Enter coordinates instead" : "Hide manual location");
+        });
+        locationCard.addView(manualToggle);
+        locationCard.addView(manualArea);
+        TextView manualLabel = text("Latitude, longitude", 14, MUTED, false);
         manualLabel.setPadding(0, dp(16), 0, dp(6));
-        root.addView(manualLabel);
+        manualArea.addView(manualLabel);
         LinearLayout manualRow = new LinearLayout(this);
         manualRow.setOrientation(LinearLayout.HORIZONTAL);
         manualCoords = input("52.6638, -8.6267", InputType.TYPE_CLASS_TEXT);
         manualRow.addView(manualCoords, new LinearLayout.LayoutParams(0, dp(52), 1f));
         Button manualBtn = new Button(this);
-        manualBtn.setText("Use this start");
+        manualBtn.setText("Set start");
         manualBtn.setAllCaps(false);
         manualBtn.setTextColor(Color.WHITE);
         manualBtn.setTypeface(Typeface.DEFAULT_BOLD);
         manualBtn.setBackground(rounded(GREEN_LIGHT, 10));
-        LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(dp(140), dp(52));
+        LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(dp(112), dp(52));
         mlp.leftMargin = dp(8);
         manualBtn.setLayoutParams(mlp);
         manualBtn.setOnClickListener(v -> {
@@ -279,11 +350,15 @@ public class MainActivity extends Activity {
             else setStart(p, "Start point set from typed coordinates.");
         });
         manualRow.addView(manualBtn);
-        root.addView(manualRow);
+        manualArea.addView(manualRow);
 
-        TextView distLabel = text("How far do you want to walk?", 18, TEXT, true);
-        distLabel.setPadding(0, dp(22), 0, dp(8));
-        root.addView(distLabel);
+
+        LinearLayout routeCard = card();
+        routeCard.addView(text("PLAN A WALK", 12, MUTED, true));
+        explore.addView(routeCard);
+        TextView distLabel = text("Choose your distance", 18, TEXT, true);
+        distLabel.setPadding(0, dp(6), 0, dp(10));
+        routeCard.addView(distLabel);
 
         LinearLayout distRow = new LinearLayout(this);
         distRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -301,47 +376,95 @@ public class MainActivity extends Activity {
             distanceButtons.add(b);
             distRow.addView(b);
         }
-        root.addView(distRow);
+        routeCard.addView(distRow);
         selectDistance(3.0);
 
-        customKm = input("Or another distance in km, e.g. 4",
+        customKm = input("Custom distance (km)",
                 InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
         LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(52));
         clp.topMargin = dp(10);
         customKm.setLayoutParams(clp);
-        root.addView(customKm);
+        routeCard.addView(customKm);
 
-        Button generateBtn = bigButton("Find circular routes", GREEN, Color.WHITE);
+        Button generateBtn = bigButton("Find circular routes", ACCENT, Color.WHITE);
         generateBtn.setOnClickListener(v -> generateRoutes(false));
-        root.addView(generateBtn);
+        routeCard.addView(generateBtn);
 
+
+        weatherCard = card();
+        explore.addView(weatherCard);
         statusText = text("", 15, MUTED, false);
         statusText.setPadding(0, dp(12), 0, 0);
-        root.addView(statusText);
+        explore.addView(statusText);
 
         resultsBox = new LinearLayout(this);
         resultsBox.setOrientation(LinearLayout.VERTICAL);
-        root.addView(resultsBox);
+        explore.addView(resultsBox);
 
-        moreRoutesBtn = bigButton("🔀 New routes — show me different ones", GREEN_LIGHT, Color.WHITE);
+        moreRoutesBtn = bigButton("Find other routes", GREEN_LIGHT, Color.WHITE);
         moreRoutesBtn.setVisibility(View.GONE);
         moreRoutesBtn.setOnClickListener(v -> generateRoutes(true));
-        root.addView(moreRoutesBtn);
+        explore.addView(moreRoutesBtn);
 
-        root.addView(buildLogCard());
 
+        activity.addView(text("Activity", 32, TEXT, true));
+        activity.addView(text("Every walk counts.", 16, MUTED, false));
+        goalCard = card();
+        activity.addView(goalCard);
+        activity.addView(buildLogCard());
+
+        settings.addView(text("Settings", 32, TEXT, true));
+        LinearLayout updateCard = card();
+        updateCard.addView(text("Application", 20, TEXT, true));
+        updateCard.addView(text("Installed version " + installedVersion(), 15, MUTED, false));
+        updateBtn = bigButton("Check for updates", GREEN, Color.WHITE);
+        updateBtn.setOnClickListener(v -> checkForUpdates());
+        updateCard.addView(updateBtn);
+        updateStatus = text("", 15, MUTED, false);
+        updateStatus.setPadding(0, dp(8), 0, 0);
+        updateCard.addView(updateStatus);
+        settings.addView(updateCard);
         TextView foot = text("Routes use OpenStreetMap walking paths and need internet. Distances are approximate. Weather by Open-Meteo / MET Norway. Your walks and goal stay on this phone.",
-                12, MUTED, false);
+                14, MUTED, false);
         foot.setPadding(0, dp(20), 0, 0);
-        root.addView(foot);
+        settings.addView(foot);
 
+
+        LinearLayout nav = new LinearLayout(this);
+        nav.setOrientation(LinearLayout.HORIZONTAL);
+        nav.setBackgroundColor(Color.WHITE);
+        nav.setPadding(dp(10), dp(7), dp(10), dp(7));
+        String[] labels = {"Explore", "Activity", "Settings"};
+        for (int i = 0; i < labels.length; i++) {
+            final int index = i;
+            Button button = new Button(this);
+            button.setAllCaps(false);
+            button.setText(labels[i]);
+            button.setTextSize(15);
+            button.setTypeface(Typeface.DEFAULT_BOLD);
+            button.setMinHeight(dp(54));
+            button.setPadding(dp(4), dp(7), dp(4), dp(7));
+            LinearLayout.LayoutParams nlp = new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            nlp.leftMargin = dp(3);
+            nlp.rightMargin = dp(3);
+            nav.addView(button, nlp);
+            navButtons[i] = button;
+            button.setOnClickListener(v -> showPage(index));
+        }
+        View bottomDivider = new View(this);
+        bottomDivider.setBackgroundColor(BORDER);
+        shell.addView(bottomDivider, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(1)));
+        shell.addView(nav);
         setContentView(frameRoot);
+        showPage(0);
     }
 
     private LinearLayout buildLogCard() {
         LinearLayout c = card();
-        c.addView(text("✍️ Add a walk by hand", 18, GREEN, true));
+        c.addView(text("Log a walk", 20, TEXT, true));
         TextView hint = text("Walked without a WalkLoop route? Add it here so it counts for your goal.",
                 14, MUTED, false);
         hint.setPadding(0, dp(4), 0, dp(10));
@@ -356,7 +479,7 @@ public class MainActivity extends Activity {
         manualDateBtn.setAllCaps(false);
         manualDateBtn.setTextColor(GREEN);
         manualDateBtn.setTypeface(Typeface.DEFAULT_BOLD);
-        manualDateBtn.setBackground(rounded(Color.parseColor("#E3EFE5"), 10));
+        manualDateBtn.setBackground(rounded(Color.parseColor("#E7F1EB"), 10));
         LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(dp(150), dp(52));
         dlp.leftMargin = dp(8);
         manualDateBtn.setLayoutParams(dlp);
@@ -401,7 +524,7 @@ public class MainActivity extends Activity {
         });
         c.addView(addBtn);
 
-        TextView histTitle = text("Recent walks", 16, TEXT, true);
+        TextView histTitle = text("Recent walks", 18, TEXT, true);
         histTitle.setPadding(0, dp(16), 0, dp(4));
         c.addView(histTitle);
         historyBox = new LinearLayout(this);
@@ -420,8 +543,8 @@ public class MainActivity extends Activity {
         selectedKm = km;
         for (Button b : distanceButtons) {
             boolean active = b.getText().toString().equals(((int) km) + " km");
-            b.setBackground(rounded(active ? GREEN : Color.WHITE, 14));
-            b.setTextColor(active ? Color.WHITE : GREEN);
+            b.setBackground(rounded(active ? ACCENT : Color.parseColor("#F5F6F4"), 12));
+            b.setTextColor(active ? Color.WHITE : TEXT);
         }
         if (customKm != null) customKm.setText("");
     }
@@ -448,30 +571,46 @@ public class MainActivity extends Activity {
         double kmLeft = Math.max(0, goalKm - s.km);
         int streak = Logic.currentStreak(walks, now, tz());
 
-        goalCard.addView(text("🎯 Monthly goal — " + Logic.monthLabel(Logic.monthKey(now, tz())),
-                18, GREEN, true));
-        TextView big = text(String.format(Locale.US, "%.1f / %s km", s.km, trimKm(goalKm)),
-                28, TEXT, true);
+        goalCard.addView(text("MONTHLY GOAL · " + Logic.monthLabel(Logic.monthKey(now, tz())).toUpperCase(Locale.ENGLISH),
+                12, MUTED, true));
+        TextView big = text(String.format(Locale.US, "%.1f km", s.km),
+                44, TEXT, true);
         big.setPadding(0, dp(6), 0, dp(6));
         goalCard.addView(big);
+        goalCard.addView(text("of " + trimKm(goalKm) + " km monthly target", 16, MUTED, false));
 
         ProgressBar bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         bar.setMax(1000);
         bar.setProgress((int) Math.round(Math.min(1.0, fraction) * 1000));
         bar.setProgressTintList(android.content.res.ColorStateList.valueOf(
-                fraction >= 1.0 ? GREEN_LIGHT : GREEN));
+                fraction >= 1.0 ? GREEN_LIGHT : ACCENT));
         bar.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(
-                Color.parseColor("#DCE8DD")));
+                Color.parseColor("#DEE6E1")));
         bar.setLayoutParams(new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(16)));
         goalCard.addView(bar);
 
-        String stats = String.format(Locale.US, "%d%% done · %.1f km to go · %d walks · %d active days",
-                Math.round(fraction * 100), kmLeft, s.walks, s.activeDays);
-        if (streak >= 2) stats += " · 🔥 " + streak + "-day streak";
-        TextView statsText = text(stats, 15, TEXT, false);
-        statsText.setPadding(0, dp(8), 0, 0);
-        goalCard.addView(statsText);
+        TextView progress = text(String.format(Locale.US, "%d%% complete · %.1f km remaining",
+                Math.round(fraction * 100), kmLeft), 15, TEXT, true);
+        progress.setPadding(0, dp(12), 0, dp(8));
+        goalCard.addView(progress);
+        LinearLayout statsRow = new LinearLayout(this);
+        statsRow.setOrientation(LinearLayout.HORIZONTAL);
+        String[] metricValues = {String.valueOf(s.walks), String.valueOf(s.activeDays), String.valueOf(streak)};
+        String[] metricNames = {"Walks", "Active days", "Day streak"};
+        for(int i=0;i<metricValues.length;i++) {
+            LinearLayout metric = new LinearLayout(this);
+            metric.setOrientation(LinearLayout.VERTICAL);
+            metric.setPadding(dp(8), dp(10), dp(8), dp(10));
+            metric.setBackground(rounded(Color.parseColor("#F5F6F4"), 12));
+            metric.addView(text(metricValues[i], 25, TEXT, true));
+            metric.addView(text(metricNames[i], 13, MUTED, false));
+            LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(0,
+                    ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            if(i>0) mlp.leftMargin = dp(6);
+            statsRow.addView(metric, mlp);
+        }
+        goalCard.addView(statsRow);
 
         TextView msg = text(Logic.goalMessage(fraction, kmLeft, Logic.daysLeftInMonth(now, tz())),
                 15, MUTED, false);
@@ -483,7 +622,7 @@ public class MainActivity extends Activity {
             LinearLayout pill = new LinearLayout(this);
             pill.setOrientation(LinearLayout.HORIZONTAL);
             pill.setGravity(Gravity.CENTER_VERTICAL);
-            pill.setBackground(rounded(Color.parseColor("#E3EFE5"), 14));
+            pill.setBackground(rounded(Color.parseColor("#E7F1EB"), 14));
             pill.setPadding(dp(14), dp(10), dp(8), dp(10));
             TextView savedText = text(Logic.goalSavedLabel(goalKm)
                     + (goalJustSaved ? "  🎉" : ""), 16, GREEN, true);
@@ -521,8 +660,8 @@ public class MainActivity extends Activity {
                 b.setAllCaps(false);
                 b.setTypeface(Typeface.DEFAULT_BOLD);
                 boolean active = Math.abs(goalKm - preset) < 0.01;
-                b.setBackground(rounded(active ? GREEN : Color.parseColor("#E3EFE5"), 10));
-                b.setTextColor(active ? Color.WHITE : GREEN);
+                b.setBackground(rounded(active ? GREEN : Color.parseColor("#E7F1EB"), 10));
+                b.setTextColor(active ? Color.WHITE : TEXT);
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(48), 1f);
                 if (preset != 30) lp.leftMargin = dp(8);
                 b.setLayoutParams(lp);
@@ -537,7 +676,7 @@ public class MainActivity extends Activity {
             customRow.setPadding(0, dp(8), 0, 0);
             EditText customGoal = input("Your own goal in km",
                     InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
-            customGoal.setBackground(rounded(Color.parseColor("#F4F7F2"), 10));
+            customGoal.setBackground(rounded(Color.parseColor("#F5F6F4"), 10));
             customRow.addView(customGoal, new LinearLayout.LayoutParams(0, dp(48), 1f));
             Button setBtn = new Button(this);
             setBtn.setText("Set goal");
@@ -565,7 +704,7 @@ public class MainActivity extends Activity {
                 keep.setText("Keep my " + trimKm(goalKm) + " km goal");
                 keep.setAllCaps(false);
                 keep.setTextColor(GREEN);
-                keep.setBackground(rounded(Color.parseColor("#E3EFE5"), 10));
+                keep.setBackground(rounded(Color.parseColor("#E7F1EB"), 10));
                 LinearLayout.LayoutParams klp = new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, dp(48));
                 klp.topMargin = dp(8);
@@ -612,7 +751,7 @@ public class MainActivity extends Activity {
                 Button del = new Button(this);
                 del.setText("✕");
                 del.setTextColor(MUTED);
-                del.setBackground(rounded(Color.parseColor("#F4F7F2"), 8));
+                del.setBackground(rounded(Color.parseColor("#F5F6F4"), 8));
                 del.setLayoutParams(new LinearLayout.LayoutParams(dp(44), dp(40)));
                 final Logic.Walk toDelete = w;
                 del.setOnClickListener(v -> new AlertDialog.Builder(this)
@@ -707,7 +846,7 @@ public class MainActivity extends Activity {
             logWalk(routeKm, minutes, System.currentTimeMillis());
         });
         activeCard.addView(finish);
-        Button cancel = bigButton("Cancel this walk", Color.parseColor("#E3EFE5"), GREEN);
+        Button cancel = bigButton("Cancel this walk", Color.parseColor("#E7F1EB"), GREEN);
         cancel.setOnClickListener(v -> {
             prefs.edit().remove("activeStart").remove("activeKm").apply();
             ticker.removeCallbacks(tickRunnable);
@@ -729,7 +868,9 @@ public class MainActivity extends Activity {
         refreshActiveCard();
         ticker.removeCallbacks(tickRunnable);
         ticker.postDelayed(tickRunnable, 30000);
-        toast("Walk started. Tap “Finish walk” when you are back. Have a good one!");
+        showPage(0);
+        pages[0].smoothScrollTo(0, 0);
+        toast("Walk started. Tap “Finish walk” when you are back.");
     }
 
     // ---------- Confetti ----------
@@ -743,7 +884,7 @@ public class MainActivity extends Activity {
 
     private static final class ConfettiView extends View {
         private static final int[] COLORS = {
-                Color.parseColor("#2E7D4F"), Color.parseColor("#F2C14E"),
+                Color.parseColor("#246F5B"), Color.parseColor("#F2C14E"),
                 Color.parseColor("#E4572E"), Color.parseColor("#3A86FF"),
                 Color.parseColor("#9B5DE5")};
         private final Paint paint = new Paint();
@@ -887,7 +1028,7 @@ public class MainActivity extends Activity {
 
     private void setStart(Logic.Pt p, String message) {
         start = p;
-        locationStatus.setText(message + "  (" + Logic.fmtCoord(p.lat) + ", " + Logic.fmtCoord(p.lon) + ")");
+        locationStatus.setText(message);
         fetchWeather(p);
     }
 
@@ -895,7 +1036,7 @@ public class MainActivity extends Activity {
 
     private void setWeatherMessage(String s) {
         weatherCard.removeAllViews();
-        weatherCard.addView(text("🌦 Weather", 17, GREEN, true));
+        weatherCard.addView(text("WEATHER", 12, MUTED, true));
         TextView t = text(s, 15, MUTED, false);
         t.setPadding(0, dp(6), 0, 0);
         weatherCard.addView(t);
@@ -904,11 +1045,12 @@ public class MainActivity extends Activity {
     private void showWeather(double tempC, String condition, double windKmh,
                              int rainProb, Logic.Advice advice) {
         weatherCard.removeAllViews();
-        int color = advice.level == Logic.GOOD ? GREEN : advice.level == Logic.CARE ? AMBER : RED;
+        int color = advice.level == Logic.GOOD ? GREEN_LIGHT : advice.level == Logic.CARE ? AMBER : RED;
         String icon = advice.level == Logic.GOOD ? "🟢" : advice.level == Logic.CARE ? "🟡" : "🔴";
-        weatherCard.addView(text("🌦 Weather here now", 17, GREEN, true));
-        String line = String.format(Locale.US, "%.0f °C · %s · wind %.0f km/h", tempC, condition, windKmh);
-        if (rainProb >= 0) line += " · rain chance next hours " + rainProb + "%";
+        weatherCard.addView(text("WEATHER NOW", 12, MUTED, true));
+        weatherCard.addView(text(String.format(Locale.US, "%.0f°", tempC), 36, TEXT, true));
+        String line = String.format(Locale.US, "%s · Wind %.0f km/h", condition, windKmh);
+        if (rainProb >= 0) line += " · Rain " + rainProb + "%";
         TextView l = text(line, 16, TEXT, false);
         l.setPadding(0, dp(6), 0, 0);
         weatherCard.addView(l);
@@ -1178,7 +1320,7 @@ public class MainActivity extends Activity {
         final int cardW = screenW - dp(72); // peek of next card shows there is more
         final int step = cardW + dp(12);
 
-        TextView hint = text("👉 Swipe sideways — " + routes.size() + " routes", 15, MUTED, true);
+        TextView hint = text(routes.size() + " routes · Swipe to explore", 16, TEXT, true);
         hint.setPadding(0, dp(10), 0, dp(2));
         resultsBox.addView(hint);
 
@@ -1224,10 +1366,11 @@ public class MainActivity extends Activity {
             Route r = routes.get(idx);
             LinearLayout card = card();
 
-            card.addView(text("Route " + (idx + 1) + " of " + routes.size() + " · " + Logic.directionName(r.bearing)
-                    + " " + Logic.shapeName(r.shape), 19, GREEN, true));
-            TextView info = text(String.format(Locale.US, "%.1f km · about %d min walking · starts and finishes here",
-                    r.km, r.minutes), 16, TEXT, false);
+            card.addView(text("ROUTE " + (idx + 1) + " / " + routes.size() + " · " + Logic.directionName(r.bearing)
+                    + " " + Logic.shapeName(r.shape), 13, MUTED, true));
+            card.addView(text(String.format(Locale.US, "%.1f km", r.km), 36, TEXT, true));
+            TextView info = text(String.format(Locale.US, "About %d min · Circular route",
+                    r.minutes), 16, TEXT, false);
             info.setPadding(0, dp(4), 0, dp(10));
             card.addView(info);
 
@@ -1237,31 +1380,31 @@ public class MainActivity extends Activity {
             WebSettings ws = map.getSettings();
             ws.setJavaScriptEnabled(true);
             ws.setDomStorageEnabled(true);
-            map.setBackgroundColor(Color.parseColor("#E8EFE6"));
+            map.setBackgroundColor(Color.parseColor("#E8F0E9"));
             map.loadDataWithBaseURL("https://walkloop.local/", mapHtml(r), "text/html", "UTF-8", null);
             card.addView(map);
 
             LinearLayout walkRow = new LinearLayout(this);
             walkRow.setOrientation(LinearLayout.HORIZONTAL);
             Button startBtn = new Button(this);
-            startBtn.setText("▶ Start walk");
+            startBtn.setText("Start walk");
             startBtn.setTextSize(16);
             startBtn.setAllCaps(false);
             startBtn.setTypeface(Typeface.DEFAULT_BOLD);
             startBtn.setTextColor(Color.WHITE);
-            startBtn.setBackground(rounded(GREEN, 12));
+            startBtn.setBackground(rounded(ACCENT, 12));
             LinearLayout.LayoutParams s1 = new LinearLayout.LayoutParams(0, dp(54), 1f);
             s1.topMargin = dp(10);
             startBtn.setLayoutParams(s1);
             startBtn.setOnClickListener(v -> startWalk(r));
             walkRow.addView(startBtn);
             Button doneBtn = new Button(this);
-            doneBtn.setText("✅ I walked this");
+            doneBtn.setText("Log walk");
             doneBtn.setTextSize(16);
             doneBtn.setAllCaps(false);
             doneBtn.setTypeface(Typeface.DEFAULT_BOLD);
             doneBtn.setTextColor(GREEN);
-            doneBtn.setBackground(rounded(Color.parseColor("#E3EFE5"), 12));
+            doneBtn.setBackground(rounded(Color.parseColor("#E7F1EB"), 12));
             LinearLayout.LayoutParams s2 = new LinearLayout.LayoutParams(0, dp(54), 1f);
             s2.topMargin = dp(10);
             s2.leftMargin = dp(8);
@@ -1277,7 +1420,7 @@ public class MainActivity extends Activity {
             walkRow.addView(doneBtn);
             card.addView(walkRow);
 
-            Button open = bigButton("Open in Google Maps", GREEN, Color.WHITE);
+            Button open = bigButton("Open in Google Maps", Color.parseColor("#E7F1EB"), GREEN);
             open.setOnClickListener(v -> {
                 try {
                     startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(r.link)));
@@ -1287,7 +1430,7 @@ public class MainActivity extends Activity {
             });
             card.addView(open);
 
-            Button share = bigButton("Share route — invite others", GREEN_LIGHT, Color.WHITE);
+            Button share = bigButton("Share route", Color.parseColor("#E7F1EB"), GREEN);
             share.setOnClickListener(v -> {
                 Intent send = new Intent(Intent.ACTION_SEND);
                 send.setType("text/plain");
@@ -1314,7 +1457,7 @@ public class MainActivity extends Activity {
         prev.setAllCaps(false);
         prev.setTextColor(GREEN);
         prev.setTypeface(Typeface.DEFAULT_BOLD);
-        prev.setBackground(rounded(Color.parseColor("#E3EFE5"), 10));
+        prev.setBackground(rounded(Color.parseColor("#E7F1EB"), 10));
         prev.setLayoutParams(new LinearLayout.LayoutParams(dp(96), dp(48)));
         prev.setOnClickListener(v -> {
             int idx = Math.max(0, current[0] - 1);
@@ -1344,6 +1487,7 @@ public class MainActivity extends Activity {
         });
         nav.addView(next);
         resultsBox.addView(nav);
+        resultsBox.post(() -> { if (currentPage == 0) pages[0].smoothScrollTo(0, resultsBox.getTop()); });
     }
 
     private String mapHtml(Route r) {
@@ -1361,7 +1505,7 @@ public class MainActivity extends Activity {
                 + "var pts=[" + coords + "];var s=" + startCoord + ";"
                 + "var map=L.map('m',{scrollWheelZoom:false,dragging:false,touchZoom:false,doubleClickZoom:false,zoomControl:false});"
                 + "L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map);"
-                + "var line=L.polyline(pts,{color:'#1E5B3A',weight:5}).addTo(map);"
+                + "var line=L.polyline(pts,{color:'#BF421D',weight:5}).addTo(map);"
                 + "L.circleMarker(s,{radius:8,color:'#fff',weight:2,fillColor:'#B3261E',fillOpacity:1}).addTo(map).bindTooltip('Start / finish');"
                 + "map.fitBounds(line.getBounds(),{padding:[18,18]});"
                 + "</script></body></html>";
