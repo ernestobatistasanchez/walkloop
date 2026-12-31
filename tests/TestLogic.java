@@ -203,6 +203,16 @@ public class TestLogic {
         check("goal message halfway", Logic.goalMessage(0.55, 20, 10).contains("Halfway"));
         check("goal message start", Logic.goalMessage(0, 50, 30).contains("No walks"));
 
+        java.util.List<Logic.Pt> path = java.util.Arrays.asList(
+                new Logic.Pt(52.660001,-8.630002), new Logic.Pt(52.670003,-8.640004));
+        java.util.List<Logic.Pt> restored = Logic.decodeActiveRoute(Logic.encodeActiveRoute(path));
+        check("walk route survives restart", restored.size()==2 && Math.abs(restored.get(1).lat-52.670003)<1e-6);
+        check("empty old walk route tolerated", Logic.decodeActiveRoute("").isEmpty());
+        check("truncated active route rejected", Logic.decodeActiveRoute("1,2;").isEmpty());
+        check("invalid active route rejected", Logic.decodeActiveRoute("NaN,2;3,4").isEmpty());
+        check("coordinate bounds validated", Logic.decodeActiveRoute("89,2;3,4").isEmpty());
+        check("active route precision and longitude", restored.size()==2 && Math.abs(restored.get(0).lon+8.630002)<1e-6);
+        check("new application version compares above 1.4", Logic.isNewerVersion("v1.51","1.4"));
         check("invite shares the permanent APK link", Logic.inviteText().contains(Logic.DOWNLOAD_URL) && Logic.DOWNLOAD_URL.endsWith("/releases/latest/download/WalkLoop.apk"));
         check("version 1.2 == v1.2.0", Logic.compareVersions("1.2", "v1.2.0") == 0);
         check("version 1.10 > 1.9", Logic.compareVersions("1.10", "1.9") > 0);
