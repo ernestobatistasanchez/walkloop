@@ -203,6 +203,7 @@ public class TestLogic {
         check("goal message halfway", Logic.goalMessage(0.55, 20, 10).contains("Halfway"));
         check("goal message start", Logic.goalMessage(0, 50, 30).contains("No walks"));
 
+        check("invite shares the permanent APK link", Logic.inviteText().contains(Logic.DOWNLOAD_URL) && Logic.DOWNLOAD_URL.endsWith("/releases/latest/download/WalkLoop.apk"));
         check("version 1.2 == v1.2.0", Logic.compareVersions("1.2", "v1.2.0") == 0);
         check("version 1.10 > 1.9", Logic.compareVersions("1.10", "1.9") > 0);
         check("version 1.3 newer than 1.2", Logic.isNewerVersion("v1.3", "1.2"));
