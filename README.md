@@ -6,7 +6,7 @@ your current location. It also checks the weather when you open it and tells
 you whether it is a good time to walk, lets you share a route with friends so
 they can join you, and tracks a monthly walking goal. Routes appear in a
 sideways carousel you can swipe through. The main tabs separate route planning,
-activity history and app settings.
+activity history and app settings. Share a finished walk as a vertical story image or invite friends directly from Settings.
 
 ## Install
 
@@ -16,6 +16,8 @@ activity history and app settings.
    (allow installs from your browser/files app if Android asks).
 3. Open WalkLoop and allow location access so it can build routes from
    where you are and check the local weather.
+
+**Version 1.3 and later:** if coming from v1.2, a one-time reinstall is required because the signing key changed. Uninstalling removes locally saved data. Updates from v1.3 onward use the new key.
 
 ## Updates
 
@@ -36,6 +38,8 @@ allow WalkLoop to install apps; allow it once and future updates are one tap.
   recommendation.
 - Sharing: each route can be shared (e.g. by WhatsApp) with a Google Maps
   walking link, or opened directly in Google Maps.
+- Walk stories: after saving a walk or from Recent walks, preview a 1080 × 1920 PNG, share it via the Android system menu or save it and upload it in Instagram/Facebook Stories. The image contains only the date, logged distance and logged duration, not location or a GPS track. Sharing targets vary by device; nothing is posted automatically.
+- Invite friends: Settings → Invite friends shares the permanent latest APK link.
 - Monthly goal: set a goal in km, record walks (from a route or by hand),
   and see progress, active days and streak. Your walks and goal are stored
   only on your phone.
